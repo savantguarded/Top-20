@@ -8,6 +8,8 @@
 //                     its logo baked in, plus the top streaming service's logo (bottom right).
 //  - background:      clean TMDB backdrop, no overlays (full-screen backdrop in Wuplay, etc.)
 //  - logo:            TMDB clearlogo, for clients that use it elsewhere
+//  - released/genres/description: home-screen baseline (date line, ambient genres); see
+//                     previewMeta() in lib/tmdb.js. The primary meta addon still owns details.
 // Detail pages stay the metadata addon's job (and lib/meta.js as fallback).
 // Edge-cached for an hour; tagged `catalog` so /backstage can drop it on save.
 
@@ -92,6 +94,9 @@ module.exports = withCors(async (req, res) => {
       type: itemType,
       name: item.name,
       releaseInfo: item.releaseInfo || undefined,
+      released: item.released,
+      genres: item.genres && item.genres.length ? item.genres : undefined,
+      description: item.description,
       poster: (landscapeLayout && landscapePoster) || cardUrl(base, itemType, item, rank, portraitArt(item, cfg.posterArt, cfg), { v: portraitTag }),
       posterShape,
       background: item.main_backdrop_path ? `https://image.tmdb.org/t/p/original${item.main_backdrop_path}` : landscapePoster,
