@@ -20,7 +20,7 @@ const { getConfig, BETTER_POSTERS_URL } = require('../lib/config');
 const { pickRotating } = require('../lib/art');
 
 // Bump when the rendering changes, so clients re-fetch cards instead of reusing cached ones.
-const RENDER_VERSION = 3;
+const RENDER_VERSION = 4;
 
 const tag = (...parts) => crypto.createHash('sha1').update([RENDER_VERSION, ...parts].join('|')).digest('hex').slice(0, 8);
 
