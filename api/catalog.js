@@ -105,7 +105,7 @@ module.exports = withCors(async (req, res) => {
     };
   });
 
-  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=1200');
+  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=10800, stale-while-revalidate=3600');
   res.setHeader('Vercel-Cache-Tag', 'catalog');
   res.setHeader('Content-Type', 'application/json');
   res.status(200).send(JSON.stringify({ metas }));
