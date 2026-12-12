@@ -3,7 +3,7 @@
 // Query: shape (portrait|landscape), src (tmdb|betterposters|custom), img (TMDB image path:
 // the base for src=tmdb, the fallback otherwise), lg (TMDB clearlogo path to draw), ctx (status
 // label), corner (tl|tr), tmdb (TMDB id), pv (TMDB streaming-service logo path, landscape only),
-// v (cache tag, unused here).
+// rf / pf (rank number / status tag font, lib/fonts.js ids; absent = Inter), v (cache tag, unused here).
 // Provider sources fall back to TMDB's own image if they fail or are slow, so a card always renders.
 
 const { applyOverlays } = require('../lib/badge');
@@ -94,6 +94,8 @@ module.exports = withCors(async (req, res) => {
       providerLogo,
       // Portrait: vignette only on TMDB art (providers style their own). Landscape: always.
       vignette: shape === 'landscape' || src === 'tmdb',
+      rankFont: q.rf,
+      pillFont: q.pf,
     });
     res.setHeader('Content-Type', 'image/jpeg');
     // A day: card URLs already change with every rank, label or art-setting change (catalog `v`

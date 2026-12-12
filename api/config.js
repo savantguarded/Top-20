@@ -9,10 +9,12 @@
 
 const { DEFAULTS, ART_MODES, CATALOGS, CATALOG_NAME_MAX, CATALOG_SHAPES, normalizeCatalogs, resolveConfig, primeCache, getConfig, getRawOverrides } = require('../lib/config');
 const { withCors } = require('../lib/cors');
+const { FONTS, FONT_IDS } = require('../lib/fonts');
 
 const LABELS = { tmdb: 'Default TMDB', alternate: 'Alternate TMDB', betterposters: 'BetterPosters', custom: 'Custom URL' };
 const SHAPE_LABELS = { install: 'Follow install', portrait: 'Portrait', landscape: 'Landscape' };
 const options = (modes) => modes.map((value) => ({ value, label: LABELS[value] }));
+const fontOptions = FONT_IDS.map((value) => ({ value, label: FONTS[value].label }));
 
 // `showIf`: rendered and saved only while that select has that value.
 const FIELDS = [
@@ -20,6 +22,8 @@ const FIELDS = [
   { key: 'posterUrlTemplate', label: 'Portrait poster URL', showIf: ['posterArt', 'custom'] },
   { key: 'landscapeArt', label: 'Landscape art', options: options(ART_MODES.landscape) },
   { key: 'backdropUrlTemplate', label: 'Landscape poster URL', showIf: ['landscapeArt', 'custom'] },
+  { key: 'rankFont', label: 'Rank number font', options: fontOptions },
+  { key: 'pillFont', label: 'Status tag font', options: fontOptions },
 ];
 
 function escapeHtml(str) {

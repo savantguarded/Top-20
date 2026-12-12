@@ -11,7 +11,7 @@ const path = require('path');
 const sharp = require('sharp');
 const { Resvg } = require('@resvg/resvg-js');
 
-const FONT_PATH = path.join(__dirname, '..', 'assets', 'Inter-Bold.ttf');
+const FONT_PATH = path.join(__dirname, '..', 'assets', 'fonts', 'Inter-Bold.ttf');
 const SIZE = 512;
 const OUT_PATH = path.join(__dirname, '..', 'icon.png');
 

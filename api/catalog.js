@@ -18,6 +18,7 @@ const { getTopMovies, getTopShows, getComingSoon } = require('../lib/tmdb');
 const { withCors } = require('../lib/cors');
 const { getConfig, BETTER_POSTERS_URL } = require('../lib/config');
 const { pickRotating } = require('../lib/art');
+const { DEFAULT_FONT } = require('../lib/fonts');
 
 // Bump when the rendering changes, so clients re-fetch cards instead of reusing cached ones.
 const RENDER_VERSION = 4;
@@ -78,6 +79,11 @@ module.exports = withCors(async (req, res) => {
   const posterShape = landscapeLayout ? 'landscape' : 'poster';
   const base = `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
   const posterTemplate = { betterposters: BETTER_POSTERS_URL, custom: cfg.posterUrlTemplate }[cfg.posterArt] || '';
+  // Fonts ride on the card URL (only when not Inter, so default URLs stay as they were): a font
+  // change is a new URL, so clients and the edge fetch fresh cards instead of cached ones.
+  const fontParams = {};
+  if (cfg.rankFont !== DEFAULT_FONT) fontParams.rf = cfg.rankFont;
+  if (cfg.pillFont !== DEFAULT_FONT) fontParams.pf = cfg.pillFont;
   const portraitTag = tag('portrait', cfg.posterArt, posterTemplate);
   const landscapeTag = tag('landscape-960', cfg.landscapeArt, cfg.landscapeArt === 'custom' ? cfg.backdropUrlTemplate : '');
 
@@ -86,7 +92,7 @@ module.exports = withCors(async (req, res) => {
   const metas = items.map((item, idx) => {
     const rank = ranked ? idx + 1 : 0;
     const itemType = item.type || type;
-    const landscapeExtra = { shape: 'landscape', v: landscapeTag };
+    const landscapeExtra = { shape: 'landscape', v: landscapeTag, ...fontParams };
     if (item.provider_logo_path) landscapeExtra.pv = item.provider_logo_path;
     const landscapePoster = cardUrl(base, itemType, item, rank, landscapeArt(item, cfg.landscapeArt, cfg), landscapeExtra);
     return {
@@ -97,13 +103,13 @@ module.exports = withCors(async (req, res) => {
       released: item.released,
       genres: item.genres && item.genres.length ? item.genres : undefined,
       description: item.description,
-      poster: (landscapeLayout && landscapePoster) || cardUrl(base, itemType, item, rank, portraitArt(item, cfg.posterArt, cfg), { v: portraitTag }),
+      poster: (landscapeLayout && landscapePoster) || cardUrl(base, itemType, item, rank, portraitArt(item, cfg.posterArt, cfg), { v: portraitTag, ...fontParams }),
       posterShape,
       background: item.main_backdrop_path ? `https://image.tmdb.org/t/p/original${item.main_backdrop_path}` : landscapePoster,
       landscapePoster,
       logo: item.logo_path ? `https://image.tmdb.org/t/p/w500${item.logo_path}` : undefined,
     };
-  });
+  }).filter((m) => m.poster); // no card art at all: leave it out rather than show a blank tile
 
   res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=10800, stale-while-revalidate=3600');
   res.setHeader('Vercel-Cache-Tag', 'catalog');
