@@ -1,13 +1,16 @@
 // api/config.js
 // /backstage-<key> (see vercel.json): the settings page. Only served when <key> matches the
 // BACKSTAGE_KEY env var (kept out of this public repo); anything else, /api/config included, 404s.
-// Reads/writes the "topTwentyConfig" Edge Config item that lib/config.js reads, touching only
+// Reads/writes the saved settings that lib/config.js reads (Vercel Blob when connected, else the
+// Edge Config item, see lib/config.js), touching only
 // the keys in FIELDS plus `catalogs` (names and order of the installed rows); other tunables
 // stay editable in Vercel's Edge Config "Items" tab. Saves also drop the cached catalogs and
 // manifests so changes show on the next request.
-// Needs VERCEL_API_TOKEN (and VERCEL_TEAM_ID for team projects).
+// Saving needs a connected Blob store (BLOB_READ_WRITE_TOKEN), or failing that a team-scoped
+// VERCEL_API_TOKEN plus VERCEL_TEAM_ID for the Edge Config write. The catalog cache purge also
+// uses VERCEL_API_TOKEN; without a working one, rows refresh when their cache expires.
 
-const { DEFAULTS, ART_MODES, CATALOGS, CATALOG_NAME_MAX, CATALOG_SHAPES, normalizeCatalogs, resolveConfig, primeCache, getConfig, getRawOverrides } = require('../lib/config');
+const { DEFAULTS, ART_MODES, CATALOGS, CATALOG_NAME_MAX, CATALOG_SHAPES, normalizeCatalogs, resolveConfig, primeCache, getConfig, getRawOverrides, useBlob, writeBlobOverrides } = require('../lib/config');
 const { withCors } = require('../lib/cors');
 const { FONTS, FONT_IDS } = require('../lib/fonts');
 
@@ -43,6 +46,10 @@ function vercelApi(pathname, query, body, method = 'POST') {
 }
 
 async function writeOverrides(value) {
+  if (useBlob()) {
+    await writeBlobOverrides(value);
+    return;
+  }
   const id = (() => {
     try {
       return new URL(process.env.EDGE_CONFIG).pathname.replace(/^\//, '');
@@ -284,10 +291,10 @@ module.exports = withCors(async (req, res) => {
 
   if (req.method === 'POST') {
     try {
-      const existing = { ...((await getRawOverrides()) || {}) };
+      const existing = { ...((await getRawOverrides({ fresh: true })) || {}) };
       message = applyForm(existing, await parseFormBody(req));
       await writeOverrides(existing);
-      message += (await purgeCatalogCache()) ? ' Catalogs refreshed.' : ' Catalogs update within the hour.';
+      message += (await purgeCatalogCache()) ? ' Catalogs refreshed.' : ' Rows pick it up within a few hours, or on the next deploy.';
       // Render what was just written: a getConfig() re-read could still be the pre-write value.
       cfg = primeCache(resolveConfig(existing));
     } catch (e) {
