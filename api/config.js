@@ -1,14 +1,12 @@
 // api/config.js
 // /backstage-<key> (see vercel.json): the settings page. Only served when <key> matches the
 // BACKSTAGE_KEY env var (kept out of this public repo); anything else, /api/config included, 404s.
-// Reads/writes the saved settings that lib/config.js reads (Vercel Blob when connected, else the
-// Edge Config item, see lib/config.js), touching only
+// Reads/writes the saved settings that lib/config.js reads (a private Vercel Blob file), touching only
 // the keys in FIELDS plus `catalogs` (names and order of the installed rows); other tunables
-// stay editable in Vercel's Edge Config "Items" tab. Saves also drop the cached catalogs and
-// manifests so changes show on the next request.
-// Saving needs a connected Blob store (BLOB_READ_WRITE_TOKEN), or failing that a team-scoped
-// VERCEL_API_TOKEN plus VERCEL_TEAM_ID for the Edge Config write. The catalog cache purge also
-// uses VERCEL_API_TOKEN; without a working one, rows refresh when their cache expires.
+// keep their saved values (edit the Blob file to change them). Saves also drop the cached catalogs
+// and manifests so changes show on the next request.
+// Needs only the Blob store's BLOB_READ_WRITE_TOKEN, which Vercel adds when the store is
+// connected. No personal Vercel access token anywhere.
 
 const { DEFAULTS, ART_MODES, CATALOGS, CATALOG_NAME_MAX, CATALOG_SHAPES, normalizeCatalogs, resolveConfig, primeCache, getConfig, getRawOverrides, useBlob, writeBlobOverrides } = require('../lib/config');
 const { withCors } = require('../lib/cors');
@@ -33,41 +31,21 @@ function escapeHtml(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function vercelApi(pathname, query, body, method = 'POST') {
-  const token = process.env.VERCEL_API_TOKEN;
-  if (!token) throw new Error('VERCEL_API_TOKEN is not set (see README).');
-  const qs = new URLSearchParams(query);
-  if (process.env.VERCEL_TEAM_ID) qs.set('teamId', process.env.VERCEL_TEAM_ID);
-  return fetch(`https://api.vercel.com${pathname}?${qs}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
 async function writeOverrides(value) {
-  if (useBlob()) {
-    await writeBlobOverrides(value);
-    return;
-  }
-  const id = (() => {
-    try {
-      return new URL(process.env.EDGE_CONFIG).pathname.replace(/^\//, '');
-    } catch {
-      return '';
-    }
-  })();
-  if (!id) throw new Error('EDGE_CONFIG is not set: connect an Edge Config store first (see README).');
-  const r = await vercelApi(`/v1/edge-config/${id}/items`, {}, { items: [{ operation: 'upsert', key: 'topTwentyConfig', value }] }, 'PATCH');
-  if (!r.ok) throw new Error(`Vercel API ${r.status}: ${await r.text()}`);
+  if (!useBlob()) throw new Error('No settings storage: connect a Blob store to this project in Vercel (Storage), then redeploy.');
+  await writeBlobOverrides(value);
 }
 
-/** Delete (not just invalidate) the `catalog` tag, so the very next request is fresh. */
+/**
+ * Delete (not just invalidate) the `catalog` tag, so the very next request is fresh. Runs through
+ * Vercel's own runtime cache API (@vercel/functions): no access token involved.
+ */
 async function purgeCatalogCache() {
-  if (!process.env.VERCEL_PROJECT_ID) return false;
   try {
-    const r = await vercelApi('/v1/edge-cache/dangerously-delete-by-tags', { projectIdOrName: process.env.VERCEL_PROJECT_ID }, { tags: ['catalog'], target: 'production' });
-    return r.ok;
+    // eslint-disable-next-line global-require
+    const { dangerouslyDeleteByTag } = require('@vercel/functions');
+    await dangerouslyDeleteByTag('catalog');
+    return true;
   } catch {
     return false;
   }
@@ -294,7 +272,7 @@ module.exports = withCors(async (req, res) => {
       const existing = { ...((await getRawOverrides({ fresh: true })) || {}) };
       message = applyForm(existing, await parseFormBody(req));
       await writeOverrides(existing);
-      message += (await purgeCatalogCache()) ? ' Catalogs refreshed.' : ' Rows pick it up within a few hours, or on the next deploy.';
+      message += (await purgeCatalogCache()) ? ' Catalogs refreshed: pull to refresh in Nuvio.' : ' Rows pick it up within a few hours, or on the next deploy.';
       // Render what was just written: a getConfig() re-read could still be the pre-write value.
       cfg = primeCache(resolveConfig(existing));
     } catch (e) {

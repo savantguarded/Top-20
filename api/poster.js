@@ -9,6 +9,7 @@
 const { applyOverlays } = require('../lib/badge');
 const { withCors } = require('../lib/cors');
 const { getConfig, BETTER_POSTERS_URL } = require('../lib/config');
+const { cardTags } = require('../lib/cardtag');
 
 // Well under vercel.json's 15s maxDuration, so our TMDB fallback always gets to run. (A timed-out
 // image makes Nuvio/Stremio silently show another addon's art instead.)
@@ -45,6 +46,19 @@ function buildImageUrl(template, { imdbId, tmdbId, type, imagePath }) {
     .replace(/\{[^{}]*id[^{}]*\}/gi, () => encodeURIComponent(imdbId));
 }
 
+// A card URL whose `v` tag doesn't match this instance's settings was made from newer ones (a
+// save since they were cached): read them fresh, at most once a minute per instance, so old card
+// URLs still held by clients can't turn every request into a metered settings read.
+const FRESH_READ_GAP_MS = 60000;
+let lastFreshRead = 0;
+
+async function settingsFor(shape, v) {
+  const cfg = await getConfig();
+  if (!v || v === cardTags(cfg)[shape] || Date.now() - lastFreshRead < FRESH_READ_GAP_MS) return cfg;
+  lastFreshRead = Date.now();
+  return getConfig({ fresh: true });
+}
+
 function providerTemplate(src, shape, cfg) {
   if (src === 'betterposters') return BETTER_POSTERS_URL;
   if (src === 'custom') return shape === 'landscape' ? cfg.backdropUrlTemplate : cfg.posterUrlTemplate;
@@ -66,7 +80,7 @@ module.exports = withCors(async (req, res) => {
   const img = q.img || q.bp || (q.fallback || '').replace(/^https:\/\/image\.tmdb\.org\/t\/p\/\w+/, '');
   const src = q.src || q.art || (shape === 'portrait' ? 'custom' : 'tmdb');
 
-  const cfg = await getConfig();
+  const cfg = await settingsFor(shape, q.v);
   const template = providerTemplate(src, shape, cfg);
   let image = null;
   if (template) {

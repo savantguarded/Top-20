@@ -11,19 +11,15 @@
 //  - released/genres/description: home-screen baseline (date line, ambient genres); see
 //                     previewMeta() in lib/tmdb.js. The primary meta addon still owns details.
 // Detail pages stay the metadata addon's job (and lib/meta.js as fallback).
-// Edge-cached for an hour; tagged `catalog` so /backstage can drop it on save.
+// Edge-cached for 3 hours; tagged `catalog` so /backstage can drop it on save. Each rebuild reads
+// settings fresh (lib/config.js), so a rebuild after a save always uses the saved values.
 
-const crypto = require('crypto');
 const { getTopMovies, getTopShows, getComingSoon } = require('../lib/tmdb');
 const { withCors } = require('../lib/cors');
-const { getConfig, BETTER_POSTERS_URL } = require('../lib/config');
+const { getConfig } = require('../lib/config');
+const { cardTags } = require('../lib/cardtag');
 const { pickRotating } = require('../lib/art');
 const { DEFAULT_FONT } = require('../lib/fonts');
-
-// Bump when the rendering changes, so clients re-fetch cards instead of reusing cached ones.
-const RENDER_VERSION = 4;
-
-const tag = (...parts) => crypto.createHash('sha1').update([RENDER_VERSION, ...parts].join('|')).digest('hex').slice(0, 8);
 
 /** { src, img, lg } for the portrait card. Alternate falls back to TMDB's poster (no logo). */
 function portraitArt(item, mode, cfg) {
@@ -58,6 +54,8 @@ module.exports = withCors(async (req, res) => {
   // `poster` (only the toggle makes it read landscapePoster), so landscape rows ship the landscape
   // card as `poster` too, in a landscape-shaped slot. Toggle on, it reads landscapePoster.
 
+  // Fresh settings first: the getTop* calls below reuse them from the instance cache.
+  const cfg = await getConfig({ fresh: true });
   let items;
   try {
     if (type === 'movie' && id === 'top-movies-today') items = await getTopMovies();
@@ -72,20 +70,17 @@ module.exports = withCors(async (req, res) => {
     return;
   }
 
-  const cfg = await getConfig();
   // Per-row Orientation on /backstage overrides the install link; 'install' keeps it.
   const rowShape = (cfg.catalogs.find((c) => c.id === id) || {}).shape || 'install';
   const landscapeLayout = rowShape === 'install' ? req.query.layout === 'landscape' : rowShape === 'landscape';
   const posterShape = landscapeLayout ? 'landscape' : 'poster';
   const base = `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
-  const posterTemplate = { betterposters: BETTER_POSTERS_URL, custom: cfg.posterUrlTemplate }[cfg.posterArt] || '';
   // Fonts ride on the card URL (only when not Inter, so default URLs stay as they were): a font
   // change is a new URL, so clients and the edge fetch fresh cards instead of cached ones.
   const fontParams = {};
   if (cfg.rankFont !== DEFAULT_FONT) fontParams.rf = cfg.rankFont;
   if (cfg.pillFont !== DEFAULT_FONT) fontParams.pf = cfg.pillFont;
-  const portraitTag = tag('portrait', cfg.posterArt, posterTemplate);
-  const landscapeTag = tag('landscape-960', cfg.landscapeArt, cfg.landscapeArt === 'custom' ? cfg.backdropUrlTemplate : '');
+  const { portrait: portraitTag, landscape: landscapeTag } = cardTags(cfg);
 
   // Coming Soon is unranked (rank 0 draws no numeral) and mixed: each item keeps its own type.
   const ranked = id !== 'coming-soon';

@@ -78,20 +78,21 @@ After changing label logic, run `npm test` (`scripts/labels.test.js`, no network
 | Landscape art | Default TMDB (logo in image), Alternate TMDB (textless + clearlogo), Custom URL |
 | Catalogs | Rename any row, set its order, and set its card orientation: Follow install (the install link decides), Portrait, or Landscape (forced on every install). Names and order are read at install: reinstall if a change doesn't show. Orientation applies on the next catalog refresh |
 
-Alternate TMDB art rotates: each title steps through up to 4 visually distinct textless images, one per day, with change-over times staggered per title so a row changes a card or two at a time. Near-duplicate uploads are screened out, so a title with only one good image stays put. Tune with `artRotationHours` (0 = off) and `artRotationPool` in the Edge Config item. Each change-over re-renders that card once, roughly 0.3 to 0.5s of CPU.
+Alternate TMDB art rotates: each title steps through up to 4 visually distinct textless images, one per day, with change-over times staggered per title so a row changes a card or two at a time. Near-duplicate uploads are screened out, so a title with only one good image stays put. Tune with `artRotationHours` (0 = off) and `artRotationPool` in the settings file. Each change-over re-renders that card once, roughly 0.3 to 0.5s of CPU.
 
 Custom URL placeholders: `{imdbId}` / `{id}`, `{tmdb_id}`, `{type}` (movie/tv), `{tmdb_key}`, `{mdblist_key}`, `{backdrop_path}`. Keys are filled server-side only.
 
-Saving clears the cached catalogs and manifests. Clients still hold their own copy: force-stop Nuvio to see changes immediately.
+Saving clears the cached catalogs and manifests (through Vercel's runtime cache API, no token), and rebuilt rows always read the saved settings fresh. Clients still hold their own copy: pull to refresh, or force-stop Nuvio.
+
+The rank number and status tag fonts are set separately (Inter by default; also Geist, Roboto, DM Sans, Poppins, Manrope). To add one, put a static Bold TTF in `assets/fonts` and a line in `lib/fonts.js`.
 
 One-time setup:
 
-1. Vercel → Storage → create an **Edge Config** store and connect it (adds `EDGE_CONFIG`).
-2. Create a Vercel API token (Account Settings → Tokens) and add it as `VERCEL_API_TOKEN`. Team projects also need `VERCEL_TEAM_ID`.
-3. Add `BACKSTAGE_KEY` (any string: the page lives at `/backstage-<that string>`).
-4. Redeploy.
+1. Vercel → Storage → create a **Blob** store (private) and connect it to the project (adds `BLOB_READ_WRITE_TOKEN`). No personal access token is needed.
+2. Add `BACKSTAGE_KEY` (any string: the page lives at `/backstage-<that string>`).
+3. Redeploy.
 
-Set `BACKSTAGE_KEY` in Vercel to choose `<key>`; without it the page is disabled. Other tunables (region, catalog size, label windows; see `DEFAULTS` in `lib/config.js`) can be set in the Edge Config item `topTwentyConfig` directly.
+Set `BACKSTAGE_KEY` in Vercel to choose `<key>`; without it the page is disabled. Other tunables (region, catalog size, label windows; see `DEFAULTS` in `lib/config.js`) can be set in the settings file directly: `settings/topTwentyConfig.json` in the Blob store (keys the page doesn't show are kept on save).
 
 ## Layout
 
@@ -103,7 +104,9 @@ api/meta.js      fallback meta (lib/meta.js); list this addon after your main me
 lib/tmdb.js      trending, eligibility, status labels, art paths
 lib/badge.js     rank badge, pill, vignette, clearlogo compositing
 lib/art.js       alternate-art pools (near-duplicates screened out) and daily rotation
-lib/config.js    defaults + Edge Config
+lib/config.js    defaults + settings file (Vercel Blob)
+lib/fonts.js     selectable card fonts (assets/fonts)
+lib/cardtag.js   card URL cache tag (v)
 ```
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

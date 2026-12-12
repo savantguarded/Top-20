@@ -12,7 +12,7 @@ module.exports = withCors(async (req, res) => {
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   const base = `https://${host}`;
   const landscape = req.query.layout === 'landscape';
-  const cfg = await getConfig();
+  const cfg = await getConfig({ fresh: true }); // rare (install time), and names must be current
 
   const manifest = {
     id: landscape ? 'com.charles.topchartstoday.landscape' : 'com.charles.topchartstoday',
